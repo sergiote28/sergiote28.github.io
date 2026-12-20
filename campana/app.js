@@ -26,7 +26,7 @@ const DEFAULT_CFG = {
   color: '#D7141A', fecha: '2027-10-31', meta: 0, tope: 0, foto: '', fs: 1, dark: false,
   appNombre: 'CampañaPro'
 };
-const ROLES = { gerente: 'Gerente de campaña', coordinador: 'Coordinador de zona', lider: 'Líder', voluntario: 'Voluntario / Testigo' };
+const ROLES = { gerente: 'Administrador (candidato o gerente)', coordinador: 'Coordinador de zona', lider: 'Líder', voluntario: 'Voluntario / Testigo' };
 const ACCESS = {
   gerente: '*',
   coordinador: ['votantes', 'lideres', 'zonas', 'agenda', 'tareas', 'mensajes', 'propuestas', 'peticiones', 'redes', 'diad', 'tablero', 'encuestas', 'capacitacion', 'mesas', 'transporte'],
@@ -35,6 +35,9 @@ const ACCESS = {
 };
 const can = key => { const a = ACCESS[S.me.rol] || ACCESS.voluntario; return a === '*' || a.includes(key); };
 const isBoss = () => ['gerente', 'coordinador'].includes(S.me.rol);
+const isAdmin = () => S.me.rol === 'gerente';
+const ALL_ROLES = Object.keys(ROLES);
+const PRIVATE_COLS = ['votantes', 'finanzas'];
 
 // ---------- almacenamiento local ----------
 const LS = 'campanapro_web_v1';
@@ -53,6 +56,7 @@ const DB = {
     item.id = item.id || newId(); item.upd = Date.now();
     if (!item.creado) item.creado = Date.now();
     if (!item.owner) item.owner = Cloud.uid || 'local';
+    if (!PRIVATE_COLS.includes(col) && !Array.isArray(item.ver)) item.ver = ALL_ROLES.slice();
     S.data[col] = this.list(col).filter(x => x.id !== item.id).concat([item]);
     persist(); Cloud.push(col, item); return item;
   },
@@ -117,12 +121,12 @@ const M = {
     fields: [{ k: 'titulo', l: '¿Qué actividad es?', req: 1 }, { k: 'tipo', l: 'Tipo', type: 'select', opts: ['Reunión', 'Visita casa a casa', 'Caravana', 'Evento público', 'Entrevista / medios', 'Debate', 'Reunión de equipo', 'Otro'] },
     { k: 'fecha', l: 'Fecha', type: 'date', req: 1 }, { k: 'hora', l: 'Hora', type: 'time' }, { k: 'lugar', l: 'Lugar' }, { k: 'zona', l: 'Barrio o vereda', type: 'zona' },
     { k: 'resp', l: 'Responsable' }, { k: 'asist', l: 'Personas esperadas', type: 'number' }, { k: 'notas', l: 'Notas', type: 'textarea' }],
-    title: x => x.titulo, sub: x => `${fechaBonita(x.fecha)} ${x.hora || ''} · ${x.lugar || ''}`,
+    title: x => x.titulo, sub: x => [fechaBonita(x.fecha) + (x.hora ? ' ' + x.hora : ''), x.lugar].filter(Boolean).join(' · '),
     chips: x => { const d = diasHasta(x.fecha); return (d === 0 ? '<span class="chip g">HOY</span>' : d === 1 ? '<span class="chip b">Mañana</span>' : d < 0 ? '<span class="chip">Pasó</span>' : '') + (x.tipo ? `<span class="chip">${esc(x.tipo)}</span>` : ''); },
     sort: (a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')), cal: 1
   },
   tareas: {
-    t: 'Tareas y compromisos', ic: '✅', c: '#43A047', d: 'Lo que hay que hacer',
+    t: 'Tareas y compromisos', ic: '✅', c: '#C0CA33', tc: '#2b2f00', d: 'Lo que hay que hacer',
     fields: [{ k: 'titulo', l: 'Tarea o compromiso', req: 1 }, { k: 'resp', l: 'Responsable' }, { k: 'limite', l: 'Fecha límite', type: 'date' },
     { k: 'prioridad', l: 'Prioridad', type: 'seg', opts: ['Alta', 'Media', 'Baja'] }, { k: 'zona', l: 'Barrio o vereda', type: 'zona' }, { k: 'notas', l: 'Detalles', type: 'textarea' }],
     title: x => (x.hecho ? '✔️ ' : '') + x.titulo, sub: x => [x.resp, x.limite && ('Para: ' + fechaBonita(x.limite))].filter(Boolean).join(' · '),
@@ -130,7 +134,7 @@ const M = {
     sort: (a, b) => (a.hecho - b.hecho) || (a.limite || '9').localeCompare(b.limite || '9'), toggle: 1
   },
   mensajes: {
-    t: 'Mensajes WhatsApp', ic: '💬', c: '#128C7E', d: 'Plantillas listas', edit: 'boss',
+    t: 'Mensajes WhatsApp', ic: '💬', c: '#25D366', tc: '#063b1b', d: 'Plantillas listas', edit: 'boss',
     fields: [{ k: 'titulo', l: 'Nombre de la plantilla', req: 1 }, { k: 'tipo', l: 'Tipo', type: 'select', opts: ['Invitación', 'Agradecimiento', 'Cumpleaños', 'Día de elecciones', 'Seguimiento', 'Equipo', 'Propuesta', 'Otro'] },
     { k: 'texto', l: 'Mensaje (usa {nombre}, {candidato}, {cargo}, {municipio})', type: 'textarea', req: 1 }],
     title: x => x.titulo, sub: x => fillTpl(x.texto, '').slice(0, 110) + '…', chips: x => x.tipo ? `<span class="chip">${esc(x.tipo)}</span>` : '', share: x => fillTpl(x.texto, '')
@@ -144,7 +148,7 @@ const M = {
     sort: (a, b) => (a.orden || 99) - (b.orden || 99), share: x => `📜 *${x.eje}* — ${S.cfg.candidato}\n${x.frase ? x.frase + '\n' : ''}${x.texto || ''}`
   },
   peticiones: {
-    t: 'Peticiones de la comunidad', ic: '📣', c: '#F4511E', d: 'Lo que la gente pide',
+    t: 'Peticiones de la comunidad', ic: '📣', c: '#EC407A', d: 'Lo que la gente pide',
     fields: [{ k: 'tema', l: 'Tema', type: 'select', opts: ['Vías', 'Agua y alcantarillado', 'Salud', 'Educación', 'Empleo', 'Seguridad', 'Vivienda', 'Deporte', 'Medio ambiente', 'Otro'], req: 1 },
     { k: 'desc', l: '¿Qué piden?', type: 'textarea', req: 1 }, { k: 'zona', l: 'Barrio o vereda', type: 'zona' }, { k: 'persona', l: 'Quién lo pide' }, { k: 'tel', l: 'Celular', type: 'tel' },
     { k: 'estado', l: 'Estado', type: 'seg', opts: ['Recibida', 'En estudio', 'Incluida en propuestas', 'Atendida'] }, { k: 'prioridad', l: 'Prioridad', type: 'seg', opts: ['Alta', 'Media', 'Baja'] }],
@@ -153,7 +157,7 @@ const M = {
     phone: 'tel', filters: ['tema', 'estado']
   },
   finanzas: {
-    t: 'Finanzas', ic: '💰', c: '#F9A825', tc: '#3b2a00', d: 'Ingresos y gastos',
+    t: 'Finanzas', ic: '💰', c: '#FDD835', tc: '#3b2f00', d: 'Ingresos y gastos',
     fields: [{ k: 'tipo', l: 'Tipo', type: 'seg', opts: ['Gasto', 'Ingreso'], req: 1 }, { k: 'concepto', l: 'Concepto', req: 1 },
     { k: 'cat', l: 'Categoría', type: 'select', opts: ['Publicidad', 'Transporte', 'Eventos', 'Alimentación', 'Sede', 'Personal', 'Redes sociales', 'Donación', 'Recursos propios', 'Crédito', 'Otro'] },
     { k: 'valor', l: 'Valor (pesos)', type: 'number', req: 1 }, { k: 'fecha', l: 'Fecha', type: 'date' }, { k: 'soporte', l: 'N.º de factura o soporte' }, { k: 'tercero', l: 'Proveedor o donante (nombre y cédula/NIT)' }],
@@ -162,7 +166,7 @@ const M = {
     sort: (a, b) => (b.fecha || '').localeCompare(a.fecha || ''), filters: ['tipo', 'cat']
   },
   redes: {
-    t: 'Redes y publicidad', ic: '📱', c: '#E91E63', d: 'Qué publicar y cuándo',
+    t: 'Redes y publicidad', ic: '📱', c: '#212121', d: 'Qué publicar y cuándo',
     fields: [{ k: 'titulo', l: 'Idea o publicación', req: 1 }, { k: 'red', l: 'Red social', type: 'select', opts: ['Facebook', 'Instagram', 'TikTok', 'WhatsApp (estados)', 'YouTube', 'X', 'Radio', 'Volante / pendón', 'Perifoneo'] },
     { k: 'fecha', l: 'Fecha para publicar', type: 'date' }, { k: 'formato', l: 'Formato', type: 'select', opts: ['Video corto', 'Foto', 'Carrusel', 'En vivo', 'Texto', 'Cuña', 'Impreso'] },
     { k: 'texto', l: 'Texto / guion', type: 'textarea' }, { k: 'estado', l: 'Estado', type: 'seg', opts: ['Idea', 'En producción', 'Lista', 'Publicada'] }, { k: 'resultado', l: 'Resultado (vistas, me gusta, comentarios)' }],
@@ -171,7 +175,7 @@ const M = {
     sort: (a, b) => (a.fecha || '9').localeCompare(b.fecha || '9'), share: x => x.texto || x.titulo, filters: ['red', 'estado']
   },
   encuestas: {
-    t: 'Encuestas y sondeos', ic: '📊', c: '#00ACC1', d: 'Cómo vamos',
+    t: 'Encuestas y sondeos', ic: '📊', c: '#6D4C41', d: 'Cómo vamos',
     fields: [{ k: 'fecha', l: 'Fecha', type: 'date', req: 1 }, { k: 'fuente', l: 'Quién la hizo (equipo, firma encuestadora…)' }, { k: 'zona', l: 'Zona (vacío = todo el municipio)', type: 'zona' },
     { k: 'n', l: 'Personas encuestadas', type: 'number' }, { k: 'nuestro', l: '% para nuestro candidato', type: 'number' }, { k: 'rival', l: '% del principal rival', type: 'number' },
     { k: 'indecisos', l: '% de indecisos', type: 'number' }, { k: 'notas', l: 'Lo que más preocupa a la gente', type: 'textarea' }],
@@ -180,7 +184,7 @@ const M = {
     sort: (a, b) => (b.fecha || '').localeCompare(a.fecha || '')
   },
   mesas: {
-    t: 'Mesas y testigos', ic: '🧾', c: '#3949AB', d: 'Día de elecciones',
+    t: 'Mesas y testigos', ic: '🧾', c: '#1A237E', d: 'Día de elecciones',
     fields: [{ k: 'puesto', l: 'Puesto de votación', req: 1 }, { k: 'mesa', l: 'Mesa N.º', type: 'number', req: 1 }, { k: 'zona', l: 'Zona', type: 'zona' },
     { k: 'testigo', l: 'Testigo electoral' }, { k: 'tel', l: 'Celular del testigo', type: 'tel' }, { k: 'habilitados', l: 'Votantes habilitados en la mesa', type: 'number' },
     { k: 'votos', l: 'Votos para nuestro candidato (según formulario E-14)', type: 'number' }, { k: 'total', l: 'Total de votos de la mesa', type: 'number' },
@@ -196,6 +200,20 @@ const M = {
     title: x => x.vehiculo, sub: x => [x.conductor, x.zona, x.horario].filter(Boolean).join(' · '), chips: x => `<span class="chip">🪑 ${num(x.cupos)} cupos</span>`, phone: 'tel'
   }
 };
+function waShare(txt) { window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank'); }
+function itemText(k, x) {
+  const m = M[k];
+  const lines = m.fields.filter(f => !['autoriza'].includes(f.k)).map(f => {
+    let v = x[f.k]; if (v === '' || v == null || v === false) return null;
+    if (v === true) v = 'Sí'; if (f.type === 'date') v = fechaBonita(v); if (f.type === 'lider') v = liderNombre(v); if (k === 'finanzas' && f.k === 'valor') v = money(v);
+    return `• ${f.l.replace(/ \(.*\)$/, '')}: ${v}`;
+  }).filter(Boolean);
+  return `${m.ic} *${m.t}* — ${S.cfg.candidato}\n*${m.title(x)}*\n${lines.join('\n')}`;
+}
+function listText(k, arr) {
+  const m = M[k];
+  return `${m.ic} *${m.t}* — ${S.cfg.candidato} (${fechaBonita(hoy())})\n` + arr.slice(0, 60).map((x, i) => `${i + 1}. ${m.title(x)}${m.sub(x) ? ' — ' + m.sub(x) : ''}`).join('\n') + (arr.length > 60 ? `\n… y ${arr.length - 60} más` : '');
+}
 const liderNombre = id => (DB.get('lideres', id) || {}).nombre || id;
 function fillTpl(t, nombre) {
   const c = S.cfg;
@@ -205,11 +223,11 @@ function fillTpl(t, nombre) {
 // Tarjetas del inicio (orden y color)
 const TILES = [
   ['votantes'], ['lideres'], ['zonas'], ['agenda'], ['tareas'], ['mensajes'], ['propuestas'], ['peticiones'],
-  ['diad', 'Día de elecciones', '🏁', '#3949AB', 'Testigos, mesas y transporte'],
-  ['tablero', 'Tablero', '📈', '#00838F', 'Gráficas y avance'],
+  ['diad', 'Día de elecciones', '🏁', '#1A237E', 'Testigos, mesas y transporte'],
+  ['tablero', 'Tablero', '📈', '#00ACC1', 'Gráficas y avance'],
   ['encuestas'], ['redes'], ['finanzas'],
-  ['capacitacion', 'Capacitación', '🎓', '#5E35B1', 'Guías para el equipo'],
-  ['equipo', 'Equipo', '👥', '#37474F', 'Personas y roles']
+  ['capacitacion', 'Capacitación', '🎓', '#B39DDB', 'Guías para el equipo', '#1f1640'],
+  ['equipo', 'Equipo', '👥', '#78909C', 'Personas y roles']
 ];
 
 // ---------- tema / encabezado ----------
@@ -235,7 +253,7 @@ $('#btnBack').addEventListener('click', () => { if (history.length > 1) history.
 function route() {
   const parts = (location.hash.replace(/^#\/?/, '') || '').split('/').map(decodeURIComponent);
   const [p, a, b] = parts;
-  window.scrollTo(0, 0);
+  window.scrollTo(0, 0); $('#app').onclick = null;
   try {
     if (!p) return home();
     if (p === 'm' && M[a]) { if (!can(a)) return denied(); return b === 'nuevo' ? form(a) : b ? form(a, b) : list(a); }
@@ -284,16 +302,18 @@ function home() {
   if (late.length) h += `<a href="#/m/tareas" style="text-decoration:none"><div class="alert r">⚠️ Hay ${late.length} tarea(s) atrasada(s). Toca para verlas.</div></a>`;
   if (hoyEv.length) h += `<div class="card"><b>📅 Hoy</b>${hoyEv.map(x => `<div style="margin-top:.4rem">• <b>${esc(x.hora || '')}</b> ${esc(x.titulo)} <span class="muted">${esc(x.lugar || '')}</span></div>`).join('')}</div>`;
   if (Cloud.status) h += `<div class="alert ${Cloud.active() ? 'g' : 'y'} small">${esc(Cloud.status)}</div>`;
+  h += `<button class="btn wa big" id="waHome" style="margin-bottom:.9rem">📤 Enviar resumen de la campaña por WhatsApp</button>`;
   h += `<div class="grid">${TILES.filter(t => can(t[0]) && (t[0] !== 'equipo' || isBoss())).map(tile).join('')}</div>
   <p class="small muted" style="text-align:center;margin-top:1.4rem">Tu rol: <b>${esc(ROLES[S.me.rol])}</b>${S.me.zona ? ' · Zona: ' + esc(S.me.zona) : ''}</p>`;
   $('#app').innerHTML = h;
+  $('#waHome').onclick = () => waShare(`🗳️ *${c.candidato}* — ${c.cargo} de ${c.municipio}\n📅 Faltan ${num(d)} días para las elecciones (${fechaBonita(c.fecha)})\n✅ Votos seguros y probables: ${num(st.comp)}${meta ? ' de ' + num(meta) + ' (' + pct + '%)' : ''}\n👥 Votantes registrados: ${num(st.total)}\n🧑‍🤝‍🧑 Votos prometidos por líderes: ${num(st.prom)}${hoyEv.length ? '\n\n📅 *Hoy:*\n' + hoyEv.map(x => `• ${x.hora || ''} ${x.titulo} ${x.lugar ? '(' + x.lugar + ')' : ''}`).join('\n') : ''}`);
   const bi = $('#btnInstall'); if (bi) bi.onclick = async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; route(); };
 }
 function tile(t) {
-  const [k, tt, ic, c, d] = t; const m = M[k];
+  const [k, tt, ic, c, d, tc0] = t; const m = M[k];
   const href = m ? `#/m/${k}` : `#/${k}`;
   const n = m ? visibleList(k).length : null;
-  return `<a class="tile" href="${href}" style="background:${m ? m.c : c};color:${(m && m.tc) || '#fff'}">${n != null ? `<span class="num">${num(n)}</span>` : ''}<span class="ic">${m ? m.ic : ic}</span><span>${esc(m ? m.t : tt)}<br><small>${esc(m ? m.d : d)}</small></span></a>`;
+  return `<a class="tile" href="${href}" style="background:${m ? m.c : c};color:${(m ? m.tc : tc0) || '#fff'}">${n != null ? `<span class="num">${num(n)}</span>` : ''}<span class="ic">${m ? m.ic : ic}</span><span>${esc(m ? m.t : tt)}<br><small>${esc(m ? m.d : d)}</small></span></a>`;
 }
 
 // ---------- LISTAS ----------
@@ -302,6 +322,7 @@ function visibleList(k) {
   const hasZona = M[k] && M[k].fields.some(f => f.k === 'zona');
   if (S.me.rol === 'coordinador' && S.me.zona && hasZona && k !== 'zonas') arr = arr.filter(x => !x.zona || x.zona === S.me.zona || x.owner === Cloud.uid);
   if (S.me.rol === 'lider' && k === 'votantes' && Cloud.active()) arr = arr.filter(x => x.owner === Cloud.uid);
+  if (!isAdmin() && !PRIVATE_COLS.includes(k)) arr = arr.filter(x => !Array.isArray(x.ver) || x.ver.includes(S.me.rol));
   return arr;
 }
 const listState = {};
@@ -317,7 +338,7 @@ function list(k) {
   h += `<input id="q" type="search" placeholder="🔎 Buscar…" value="${esc(st.q)}" style="margin-bottom:.6rem">`;
   if (hasZona && zonas.length) h += `<select id="fz" style="margin-bottom:.6rem"><option value="">📍 Todas las zonas</option>${zonas.map(z => `<option ${z === st.zona ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select>`;
   (m.filters || []).forEach(fk => { const f = m.fields.find(x => x.k === fk); h += `<select data-f="${fk}" style="margin-bottom:.6rem"><option value="">${esc(f.l)}: todos</option>${f.opts.map(o => `<option ${st.f[fk] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`; });
-  h += `<div id="res"></div><div class="row" style="margin-top:1rem"><button class="btn sec sm" id="csv">⬇️ Descargar Excel (CSV)</button></div>`;
+  h += `<div id="res"></div><div class="row" style="margin-top:1rem">${k !== 'votantes' ? '<button class="btn wa sm" id="waList">📤 Enviar esta lista por WhatsApp</button>' : ''}<button class="btn sec sm" id="csv">⬇️ Descargar Excel (CSV)</button></div>`;
   if (canEdit) h += `<a class="btn fab" href="#/m/${k}/nuevo" style="background:${m.c};color:${m.tc || '#fff'}">＋ Nuevo</a>`;
   $('#app').innerHTML = h;
   const draw = () => {
@@ -327,10 +348,12 @@ function list(k) {
     if (st.zona) arr = arr.filter(x => x.zona === st.zona);
     Object.entries(st.f).forEach(([fk, v]) => { if (v) arr = arr.filter(x => x[fk] === v); });
     arr.sort(m.sort || ((a, b) => String(m.title(a)).localeCompare(String(m.title(b)))));
+    draw.cur = arr;
     $('#res').innerHTML = `<p class="small muted">${num(arr.length)} en total</p>` + (arr.length ? arr.map(x => card(k, x, canEdit)).join('') :
       `<div class="empty"><div class="ic">${m.ic}</div><p>Todavía no hay nada aquí.${canEdit ? '<br>Toca <b>＋ Nuevo</b> para empezar.' : ''}</p></div>`);
   };
   draw();
+  const wl = $('#waList'); if (wl) wl.onclick = () => { const arr = draw.cur || []; if (!arr.length) return toast('La lista está vacía.'); waShare(listText(k, arr)); };
   $('#q').oninput = e => { st.q = e.target.value; draw(); };
   const fz = $('#fz'); if (fz) fz.onchange = e => { st.zona = e.target.value; draw(); };
   document.querySelectorAll('[data-f]').forEach(s => s.onchange = e => { st.f[s.dataset.f] = e.target.value; draw(); });
@@ -341,7 +364,7 @@ function list(k) {
     const act = b.dataset.act;
     if (act === 'toggle') { it.hecho = !it.hecho; DB.save(k, it); draw(); }
     if (act === 'wa') pickTemplate(it);
-    if (act === 'share') window.open('https://wa.me/?text=' + encodeURIComponent(m.share(it)), '_blank');
+    if (act === 'share') waShare(m.share ? m.share(it) : itemText(k, it));
     if (act === 'copy') navigator.clipboard.writeText(m.share(it)).then(() => toast('Copiado ✅'));
     if (act === 'cal') window.open(gcal(it), '_blank');
   };
@@ -352,10 +375,11 @@ function card(k, x, canEdit) {
   let acts = '';
   if (m.toggle) acts += `<button class="btn sm ${x.hecho ? 'sec' : 'ok'}" data-act="toggle" data-id="${x.id}">${x.hecho ? '↩️ Reabrir' : '✔️ Hecho'}</button>`;
   if (ph) acts += `<a class="btn sm sec" href="tel:${esc(String(ph).replace(/\s/g, ''))}">📞 Llamar</a><button class="btn sm wa" data-act="wa" data-id="${x.id}">💬 WhatsApp</button>`;
-  if (m.share) acts += `<button class="btn sm wa" data-act="share" data-id="${x.id}">💬 Enviar</button><button class="btn sm sec" data-act="copy" data-id="${x.id}">📋 Copiar</button>`;
+  if (k !== 'votantes') acts += `<button class="btn sm wa" data-act="share" data-id="${x.id}">📤 Compartir</button>`;
+  if (m.share) acts += `<button class="btn sm sec" data-act="copy" data-id="${x.id}">📋 Copiar</button>`;
   if (m.cal && x.fecha) acts += `<button class="btn sm sec" data-act="cal" data-id="${x.id}">📆 A mi calendario</button>`;
   acts += `<a class="btn sm sec" href="#/m/${k}/${x.id}">${canEdit ? '✏️ Editar' : '👁️ Ver'}</a>`;
-  return `<div class="item ${x.hecho ? 'done' : ''}" style="--c:${m.c}"><div class="tt">${esc(m.title(x))}</div><div class="small muted">${esc(m.sub(x))}</div><div>${m.chips ? m.chips(x) : ''}</div><div class="acts">${acts}</div></div>`;
+  return `<div class="item ${x.hecho ? 'done' : ''}" style="--c:${m.c}"><div class="tt">${esc(m.title(x))}</div><div class="small muted">${esc(m.sub(x))}</div><div>${m.chips ? m.chips(x) : ''}${isAdmin() && Array.isArray(x.ver) && x.ver.length < ALL_ROLES.length ? `<span class="chip r">👁️ Solo: ${esc(x.ver.map(r => r === 'gerente' ? 'Admin' : ROLES[r].split(' ')[0]).join(', '))}</span>` : ''}</div><div class="acts">${acts}</div></div>`;
 }
 function pickTemplate(p) {
   const tpls = DB.list('mensajes');
@@ -411,6 +435,7 @@ function form(k, id) {
   };
   let h = `<div class="band" style="background:${m.c};color:${m.tc || '#fff'}"><span class="ic">${m.ic}</span><h1>${id ? (ro ? 'Ver' : 'Editar') : 'Nuevo'} · ${esc(m.t)}</h1></div>
   <form id="frm" class="card" autocomplete="off">${m.fields.map(field).join('')}
+  ${isAdmin() && !PRIVATE_COLS.includes(k) ? `<div class="card" style="background:var(--bg);margin:.4rem 0 1rem"><b>👁️ ¿Quién puede ver esto?</b><p class="small muted" style="margin:.2rem 0 .5rem">Los administradores siempre lo ven.</p>${ALL_ROLES.filter(r => r !== 'gerente').map(r => `<label class="chk" style="margin-bottom:.4rem;background:var(--card)"><input type="checkbox" data-ver="${r}" ${!Array.isArray(x.ver) || x.ver.includes(r) ? 'checked' : ''}><span>${esc(ROLES[r])}</span></label>`).join('')}</div>` : ''}
   <datalist id="dl-zonas">${zonas.map(z => `<option value="${esc(z)}">`).join('')}</datalist>
   ${ro ? '' : `<button class="btn big" type="submit" style="background:${m.c};color:${m.tc || '#fff'}">💾 Guardar</button>`}
   ${id && !ro && (isBoss() || x.owner === Cloud.uid || !Cloud.active()) ? '<button class="btn big bad" type="button" id="del" style="margin-top:.6rem">🗑️ Borrar</button>' : ''}
@@ -438,6 +463,7 @@ function form(k, id) {
       it[f.k] = v;
     }
     if (k === 'votantes' && it.cedula && DB.list('votantes').some(v => v.cedula == it.cedula && v.id !== it.id)) return toast('⚠️ Ya hay un votante con esa cédula.', 3500);
+    if (isAdmin() && !PRIVATE_COLS.includes(k)) it.ver = ['gerente'].concat([...document.querySelectorAll('[data-ver]')].filter(c => c.checked).map(c => c.dataset.ver));
     if (k === 'zonas' && it.nombre) it.nombre = it.nombre.replace(/\s+/g, ' ');
     DB.save(k, it); toast('Guardado ✅'); history.back();
   };
@@ -468,19 +494,21 @@ function diaD() {
   const needT = DB.list('votantes').filter(x => x.transporte);
   const cupos = tr.reduce((s, x) => s + Number(x.cupos || 0), 0);
   const d = diasHasta(S.cfg.fecha);
-  let h = `<div class="band" style="background:#3949AB"><span class="ic">🏁</span><div><h1>Día de elecciones</h1><div class="small">${fechaBonita(S.cfg.fecha)} · ${d > 0 ? 'faltan ' + num(d) + ' días' : d === 0 ? '¡ES HOY!' : 'ya pasó'}</div></div></div>
+  let h = `<div class="band" style="background:#1A237E"><span class="ic">🏁</span><div><h1>Día de elecciones</h1><div class="small">${fechaBonita(S.cfg.fecha)} · ${d > 0 ? 'faltan ' + num(d) + ' días' : d === 0 ? '¡ES HOY!' : 'ya pasó'}</div></div></div>
   <h2>📊 Conteo rápido</h2>
   <div class="stat"><div><b>${num(votos)}</b><span>votos nuestros reportados</span></div><div><b>${num(rep.length)}/${num(mesas.length)}</b><span>mesas reportadas</span></div><div><b>${tot ? Math.round(votos * 100 / tot) + '%' : '—'}</b><span>de los votos contados</span></div></div>
   <div class="grid" style="margin-bottom:1rem">
-    <a class="tile" href="#/m/mesas" style="background:#3949AB"><span class="num">${num(mesas.length)}</span><span class="ic">🧾</span><span>Mesas y testigos<br><small>${num(conT)} con testigo</small></span></a>
+    <a class="tile" href="#/m/mesas" style="background:#1A237E"><span class="num">${num(mesas.length)}</span><span class="ic">🧾</span><span>Mesas y testigos<br><small>${num(conT)} con testigo</small></span></a>
     <a class="tile" href="#/m/transporte" style="background:#5D4037"><span class="num">${num(tr.length)}</span><span class="ic">🚐</span><span>Transporte<br><small>${num(cupos)} cupos</small></span></a>
   </div>`;
   if (mesas.length && conT < mesas.length) h += `<div class="alert r">⚠️ Hay ${mesas.length - conT} mesa(s) sin testigo electoral.</div>`;
   h += `<h2>🚐 Votantes que necesitan transporte (${num(needT.length)})</h2>`;
   h += needT.length ? needT.slice(0, 200).map(v => `<div class="item" style="--c:#5D4037"><div class="tt">${esc(v.nombre)}</div><div class="small muted">${esc([v.zona, v.dir, v.puesto].filter(Boolean).join(' · '))}</div>${v.tel ? `<div class="acts"><a class="btn sm sec" href="tel:${esc(v.tel)}">📞 Llamar</a><a class="btn sm wa" target="_blank" href="https://wa.me/${telWa(v.tel)}?text=${encodeURIComponent(fillTpl(DB.list('mensajes').find(t => t.tipo === 'Día de elecciones')?.texto || 'Hola {nombre}', v.nombre.split(' ')[0]))}">💬 Recordarle</a></div>` : ''}</div>`).join('') : '<p class="muted">Ningún votante ha pedido transporte todavía. Se marca en el registro del votante.</p>';
+  h += `<button class="btn wa big" id="waD" style="margin-top:1rem">📤 Enviar conteo por WhatsApp</button>`;
   h += `<h2>✅ Lista del día D</h2><div class="card">${DIA_D_CHECK.map((t, i) => `<label class="chk"><input type="checkbox" data-ck="${i}" ${S.ck && S.ck[i] ? 'checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div>`;
   $('#app').innerHTML = h;
   document.querySelectorAll('[data-ck]').forEach(c => c.onchange = () => { S.ck = S.ck || {}; S.ck[c.dataset.ck] = c.checked; persist(); });
+  $('#waD').onclick = () => waShare(`🏁 *Conteo rápido* — ${S.cfg.candidato}\n✅ Votos nuestros: ${num(votos)}\n🧾 Mesas reportadas: ${num(rep.length)} de ${num(mesas.length)}${tot ? '\n📊 ' + Math.round(votos * 100 / tot) + '% de los votos contados' : ''}\n\n` + rep.map(x => `• ${x.puesto} mesa ${x.mesa}: ${num(x.votos)}`).join('\n'));
 }
 const DIA_D_CHECK = [
   'Todas las mesas tienen testigo electoral con su credencial.',
@@ -506,17 +534,19 @@ function tablero() {
   const enc = DB.list('encuestas').slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
   const pet = {}; DB.list('peticiones').forEach(p => pet[p.tema] = (pet[p.tema] || 0) + 1);
   const meta = Number(S.cfg.meta || 0);
-  let h = `<div class="band" style="background:#00838F"><span class="ic">📈</span><h1>Tablero de la campaña</h1></div>
+  let h = `<div class="band" style="background:#00ACC1"><span class="ic">📈</span><h1>Tablero de la campaña</h1></div>
   <div class="card"><h3>🎯 Avance hacia la meta</h3>${hbar('Votos seguros y probables', st.comp, meta, '#43A047')}${hbar('Votos prometidos por líderes', st.prom, meta, '#8E24AA')}${meta ? '' : '<p class="small muted">Pon la meta en Ajustes.</p>'}</div>
   <div class="card"><h3>🗳️ Qué tan seguros están los votantes</h3>${int.map(([i, n], j) => hbar(i, n, v.length, ['#2E7D32', '#1E88E5', '#F9A825', '#C62828'][j])).join('')}</div>
   <div class="card"><h3>🏘️ Votos por barrio / vereda</h3>${porZona.length ? porZona.map(x => hbar(x.z, x.n, x.meta || maxZ, '#00897B')).join('') : '<p class="muted small">Registra votantes con su barrio para ver esta gráfica.</p>'}</div>
   <div class="card"><h3>🧑‍🤝‍🧑 Líderes: registrados vs. prometidos</h3>${lid.length ? lid.map(l => hbar(l.n, l.reg, l.prom || Math.max(1, l.reg), '#8E24AA')).join('') : '<p class="muted small">Aún no hay líderes.</p>'}
   <p class="small muted">Un líder que promete mucho pero registra poco necesita acompañamiento.</p></div>
-  <div class="card"><h3>📊 Encuestas en el tiempo</h3>${enc.length ? enc.map(e => hbar(`${fechaBonita(e.fecha)} ${e.zona ? '· ' + e.zona : ''}`, Number(e.nuestro || 0), 100, '#00ACC1')).join('') : '<p class="muted small">Registra encuestas o sondeos para ver la tendencia.</p>'}</div>
-  <div class="card"><h3>📣 Lo que más pide la gente</h3>${Object.keys(pet).length ? Object.entries(pet).sort((a, b) => b[1] - a[1]).map(([t, n]) => hbar(t, n, DB.list('peticiones').length, '#F4511E')).join('') : '<p class="muted small">Aún no hay peticiones.</p>'}
+  <div class="card"><h3>📊 Encuestas en el tiempo</h3>${enc.length ? enc.map(e => hbar(`${fechaBonita(e.fecha)} ${e.zona ? '· ' + e.zona : ''}`, Number(e.nuestro || 0), 100, '#6D4C41')).join('') : '<p class="muted small">Registra encuestas o sondeos para ver la tendencia.</p>'}</div>
+  <div class="card"><h3>📣 Lo que más pide la gente</h3>${Object.keys(pet).length ? Object.entries(pet).sort((a, b) => b[1] - a[1]).map(([t, n]) => hbar(t, n, DB.list('peticiones').length, '#EC407A')).join('') : '<p class="muted small">Aún no hay peticiones.</p>'}
   <p class="small muted">Usa esto para escoger los temas de los discursos y de las propuestas.</p></div>`;
   if (can('finanzas')) h += `<div class="card"><h3>💰 Finanzas</h3>${finanzasResumen()}</div>`;
+  h += `<button class="btn wa big" id="waT">📤 Enviar este tablero por WhatsApp</button>`;
   $('#app').innerHTML = h;
+  $('#waT').onclick = () => waShare(`📈 *Tablero* — ${S.cfg.candidato} (${fechaBonita(hoy())})\n✅ Votos seguros y probables: ${num(st.comp)}${meta ? ' de ' + num(meta) : ''}\n🧑‍🤝‍🧑 Prometidos por líderes: ${num(st.prom)}\n\n*Por barrio:*\n` + porZona.map(x => `• ${x.z}: ${num(x.n)}${x.meta ? ' / ' + num(x.meta) : ''}`).join('\n') + (Object.keys(pet).length ? '\n\n*Lo que más pide la gente:*\n' + Object.entries(pet).sort((a, b) => b[1] - a[1]).map(([t, n]) => `• ${t}: ${n}`).join('\n') : ''));
 }
 
 // ---------- CAPACITACIÓN ----------
@@ -531,8 +561,9 @@ const GUIAS = [
 ];
 function capacitacion() {
   header(true);
-  $('#app').innerHTML = `<div class="band" style="background:#5E35B1"><span class="ic">🎓</span><h1>Capacitación</h1></div><p class="muted">Guías cortas para que todo el equipo trabaje igual. Toca cada una para abrirla.</p>` +
-    GUIAS.map(([t, c], i) => `<details class="guide" ${i === 0 ? 'open' : ''}><summary>${t}</summary><div class="in">${c}</div></details>`).join('');
+  $('#app').innerHTML = `<div class="band" style="background:#B39DDB;color:#1f1640"><span class="ic">🎓</span><h1>Capacitación</h1></div><p class="muted">Guías cortas para que todo el equipo trabaje igual. Toca cada una para abrirla.</p>` +
+    GUIAS.map(([t, c], i) => `<details class="guide" ${i === 0 ? 'open' : ''}><summary>${t}</summary><div class="in">${c}<button class="btn wa sm" data-g="${i}">📤 Enviar esta guía por WhatsApp</button></div></details>`).join('');
+  $('#app').onclick = e => { const b = e.target.closest('[data-g]'); if (!b) return; const [t, c] = GUIAS[b.dataset.g]; const d = document.createElement('div'); d.innerHTML = c.replace(/<li>/g, '\n• ').replace(/<\/p>/g, '\n'); waShare(`*${t}*\n${d.textContent.trim()}`); };
 }
 
 // ---------- AYUDA PARA INSTALAR ----------
@@ -557,7 +588,7 @@ function ajustes() {
   let h = `<div class="band" style="background:#616161"><span class="ic">⚙️</span><h1>Ajustes</h1></div>
   <div class="card"><h3>🔤 Tamaño de letra</h3><div class="seg" id="fsSeg">${[[1, 'Normal'], [1.15, 'Grande'], [1.3, 'Muy grande']].map(([v, l]) => `<button data-v="${v}" class="${Number(c.fs) === v ? 'on' : ''}">${l}</button>`).join('')}</div>
   <label class="chk"><input type="checkbox" id="dark" ${c.dark ? 'checked' : ''}><span>🌙 Modo nocturno</span></label></div>
-  <form id="cfgF" class="card"><h3>🧑‍💼 Candidato y campaña</h3>${boss ? '' : '<p class="small muted">Solo el gerente puede cambiar estos datos.</p>'}
+  <form id="cfgF" class="card"><h3>🧑‍💼 Candidato y campaña</h3>${boss ? '' : '<p class="small muted">Solo los administradores pueden cambiar estos datos.</p>'}
   <div>${c.foto ? `<img class="photoPrev" src="${esc(c.foto)}" alt="">` : `<div class="photoPrev ini" style="font-size:2rem">${esc(iniciales(c.candidato))}</div>`}</div>
   ${boss ? `<label class="btn sec" style="margin-bottom:.9rem">📷 Subir foto oficial del candidato<input type="file" id="foto" accept="image/*" hidden></label>${c.foto ? ' <button type="button" class="btn sec" id="quitarFoto" style="margin-bottom:.9rem">Quitar foto</button>' : ''}` : ''}
   ${cfgField('candidato', 'Nombre del candidato')}${cfgField('cargo', 'Cargo (Alcaldía, Concejo, Gobernación…)')}${cfgField('municipio', 'Municipio')}${cfgField('depto', 'Departamento')}
@@ -593,7 +624,7 @@ function ajustes() {
   h += `<div class="card"><h3>💾 Copia de seguridad</h3><p class="small muted">Guarda una copia de todos los datos de este celular en un archivo.</p>
     <div class="row"><button class="btn sec grow" id="bk">⬇️ Descargar copia</button><label class="btn sec grow">⬆️ Restaurar copia<input type="file" id="rs" accept=".json,application/json" hidden></label></div></div>
     <div class="card"><a class="btn big sec" href="#/ayuda">📲 Cómo instalar la app</a></div>
-    <p class="small muted" style="text-align:center">${esc(c.appNombre)} · versión web 1.0</p>`;
+    <p class="small muted" style="text-align:center">${esc(c.appNombre)} · versión web 1.1</p>`;
   $('#app').innerHTML = h;
 
   $('#fsSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.cfg.fs = Number(b.dataset.v); persist(); applyTheme(); ajustes(); };
@@ -651,7 +682,7 @@ function equipo() {
   if (!isBoss()) return denied();
   let h = `<div class="band" style="background:#37474F"><span class="ic">👥</span><h1>Equipo y roles</h1></div>
   <div class="card small"><b>Qué ve cada rol:</b><ul style="margin:.4rem 0 0;padding-left:1.2rem">
-  <li><b>Gerente:</b> todo, incluidas finanzas, y asigna roles.</li><li><b>Coordinador de zona:</b> todo lo de su zona, menos finanzas.</li>
+  <li><b>Administrador</b> (el candidato y una persona más, máximo 2): ve todo, incluidas finanzas, asigna roles y decide quién ve cada publicación.</li><li><b>Coordinador de zona:</b> todo lo de su zona, menos finanzas.</li>
   <li><b>Líder:</b> sus propios votantes, agenda, tareas, mensajes y propuestas.</li><li><b>Voluntario / Testigo:</b> agenda, tareas, mensajes, propuestas y día de elecciones.</li></ul></div>`;
   if (!Cloud.active()) { h += `<div class="alert y">Para manejar el equipo primero conecta la nube en <a href="#/ajustes">Ajustes</a>.</div>`; $('#app').innerHTML = h; return; }
   const mem = Object.values(Cloud.members || {}).sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
@@ -662,7 +693,10 @@ function equipo() {
     <input data-zona="${p.uid}" class="grow" placeholder="Zona" value="${esc(p.zona || '')}" list="dl-z2"></div>` : `<span class="chip b">${esc(ROLES[p.rol] || p.rol)}</span>${p.zona ? `<span class="chip">${esc(p.zona)}</span>` : ''}`}</div>`).join('');
   h += `<datalist id="dl-z2">${DB.list('zonas').map(z => `<option value="${esc(z.nombre)}">`).join('')}</datalist>`;
   $('#app').innerHTML = h;
-  document.querySelectorAll('[data-rol]').forEach(s => s.onchange = () => Cloud.setMember(s.dataset.rol, { rol: s.value }));
+  document.querySelectorAll('[data-rol]').forEach(s => s.onchange = () => {
+    if (s.value === 'gerente' && Object.values(Cloud.members || {}).filter(p => p.rol === 'gerente').length >= 2) { toast('Ya hay 2 administradores. Quítale el rol a uno antes de dar otro.', 4500); return equipo(); }
+    Cloud.setMember(s.dataset.rol, { rol: s.value });
+  });
   document.querySelectorAll('[data-zona]').forEach(s => s.onchange = () => Cloud.setMember(s.dataset.zona, { zona: s.value.trim() }));
 }
 
@@ -719,6 +753,7 @@ const Cloud = {
     for (const [col, arr] of Object.entries(S.data)) for (const it of arr) {
       if (col === 'votantes' && !it.autoriza) continue;
       if (!it.owner || it.owner === 'local') it.owner = this.uid;
+      if (!PRIVATE_COLS.includes(col) && !Array.isArray(it.ver)) it.ver = ALL_ROLES.slice();
       ops.push([this.ref(col).doc(it.id), Object.assign({}, it, { col })]);
     }
     persist();
@@ -745,7 +780,8 @@ const Cloud = {
     (this.dataUnsubs || []).forEach(u => u()); this.dataUnsubs = []; this.members = {};
     const t = this.team(), rol = S.me.rol;
     const shared = ['lideres', 'zonas', 'agenda', 'tareas', 'mensajes', 'propuestas', 'peticiones', 'redes', 'encuestas', 'mesas', 'transporte'];
-    this.dataUnsubs.push(t.collection('items').onSnapshot(s => {
+    const itemsQ = rol === 'gerente' ? t.collection('items') : t.collection('items').where('ver', 'array-contains', rol);
+    this.dataUnsubs.push(itemsQ.onSnapshot(s => {
       const g = {}; shared.forEach(c => g[c] = []);
       s.forEach(d => { const x = d.data(); if (g[x.col]) g[x.col].push(x); });
       Object.assign(S.data, g); persist();

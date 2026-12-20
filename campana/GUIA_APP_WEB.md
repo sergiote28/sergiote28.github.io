@@ -53,10 +53,16 @@ Se hace una sola vez, desde un computador, unos 15 minutos.
 7. En la app: **Ajustes › Equipo en la nube** › pega ese bloque › **Conectar** › **Entrar con Google** › **Crear el equipo**.
 8. La app te da un **código de 6 letras**. Toca **Invitar por WhatsApp**.
 9. Cada integrante instala la app, pega la misma configuración, entra con Google y toca **Unirme al equipo** con el código.
-10. En **Equipo** le asignas a cada uno su rol y su zona.
+10. En **Equipo** le asignas a cada uno su rol y su zona. Dale el rol **Administrador** a la segunda persona de confianza.
+
+### Decidir quién ve cada cosa
+Al crear o editar una actividad, tarea, mensaje, propuesta, etc., el administrador ve el recuadro **“¿Quién puede ver esto?”** y marca los roles que la pueden ver. Si desmarca a los voluntarios, ellos no la reciben en su celular.
+
+### Enviar por WhatsApp
+Cada registro tiene el botón **📤 Compartir**, cada lista tiene **Enviar esta lista por WhatsApp**, y también se puede enviar el resumen del inicio, el tablero, el conteo del día de elecciones y las guías de capacitación. Los datos personales de los votantes no se reenvían en grupo (Ley 1581): a cada votante se le escribe directo a su WhatsApp.
 
 ### Qué ve cada rol
-- **Gerente:** todo, incluidas finanzas. Asigna roles.
+- **Administrador** (el candidato y una persona más, máximo 2): todo, incluidas finanzas. Asigna roles y decide quién ve cada publicación.
 - **Coordinador de zona:** todo lo de su zona, menos finanzas.
 - **Líder:** solo los votantes que él registró, agenda, tareas, mensajes, propuestas, peticiones y día D.
 - **Voluntario / Testigo:** agenda, tareas, mensajes, propuestas y día de elecciones.

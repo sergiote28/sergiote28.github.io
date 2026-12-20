@@ -24,15 +24,19 @@ service cloud.firestore {
         allow create: if signed() && uid == request.auth.uid && (
           request.resource.data.rol == 'voluntario' ||
           (request.resource.data.rol == 'gerente' && get(/databases/$(db)/documents/teams/$(t)).data.owner == request.auth.uid));
-        // Solo el gerente cambia roles y zonas
+        // Solo los administradores cambian roles y zonas
         allow update, delete: if isGerente(t);
       }
 
       // Agenda, tareas, líderes, zonas, mensajes, propuestas, peticiones, redes, encuestas, mesas, transporte
       match /items/{id} {
-        allow read: if isMember(t);
-        allow create: if isMember(t) && request.resource.data.owner == request.auth.uid;
-        allow update: if isMember(t);
+        // "ver" = lista de roles que pueden ver la publicación. Los administradores ven todo.
+        allow read: if isGerente(t) || (isMember(t) && me(t).rol in resource.data.ver);
+        allow create: if isMember(t) && request.resource.data.owner == request.auth.uid
+          && request.resource.data.ver is list;
+        // Solo los administradores cambian quién puede ver cada cosa
+        allow update: if isGerente(t)
+          || (isMember(t) && request.resource.data.ver == resource.data.ver);
         allow delete: if isBoss(t) || (isMember(t) && resource.data.owner == request.auth.uid);
       }
 

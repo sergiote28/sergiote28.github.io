@@ -31,15 +31,15 @@ h3{font-size:1.05rem;margin:.2rem 0}
 .count span{font-size:.75rem;color:var(--muted)}
 .bar{height:1.1rem;background:var(--line);border-radius:99px;overflow:hidden}
 .bar>i{display:block;height:100%;background:linear-gradient(90deg,#43A047,#66BB6A);border-radius:99px;transition:width .6s}
-.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:.75rem}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:.6rem}
 @media(min-width:600px){.grid{grid-template-columns:repeat(3,1fr)}}
-.tile{border:0;border-radius:20px;padding:1rem .7rem;min-height:7.2rem;color:#fff;text-decoration:none;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 4px 12px rgba(0,0,0,.15);position:relative;overflow:hidden;font-weight:800;font-size:1.05rem;cursor:pointer;text-align:left}
-.tile .ic{font-size:2.1rem}
-.tile .num{position:absolute;top:.6rem;right:.7rem;background:rgba(255,255,255,.28);border-radius:99px;padding:.05rem .55rem;font-size:.85rem}
-.tile small{font-weight:500;font-size:.78rem;opacity:.95}
+.tile{border:0;border-radius:18px;padding:.75rem .65rem;min-height:5.6rem;color:#fff;text-decoration:none;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 4px 12px rgba(0,0,0,.15);position:relative;overflow:hidden;font-weight:800;font-size:.95rem;cursor:pointer;text-align:left;line-height:1.2}
+.tile .ic{font-size:1.65rem}
+.tile .num{position:absolute;top:.5rem;right:.6rem;background:rgba(255,255,255,.28);border-radius:99px;padding:.05rem .55rem;font-size:.85rem}
+.tile small{font-weight:500;font-size:.72rem;opacity:.95}
 .tile:active{transform:scale(.97)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;border:0;border-radius:14px;padding:.8rem 1.1rem;font-size:1rem;font-weight:700;cursor:pointer;background:var(--main);color:#fff;text-decoration:none;min-height:3rem}
-.btn.big{width:100%;font-size:1.1rem;padding:1rem}
+.btn.big{width:100%;font-size:1.02rem;padding:.85rem}
 .btn.sec{background:var(--line);color:var(--text)}
 .btn.ok{background:var(--ok)} .btn.wa{background:#25D366;color:#073b1c} .btn.bad{background:var(--bad)}
 .btn.sm{padding:.45rem .75rem;min-height:2.4rem;font-size:.9rem;border-radius:12px}
