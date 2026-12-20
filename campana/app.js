@@ -47,6 +47,22 @@ S.cfg = Object.assign({}, DEFAULT_CFG, S.cfg || {});
 S.data = S.data || {};
 S.cloud = S.cloud || {};
 S.me = Object.assign({ rol: 'gerente', nombre: '', zona: '' }, S.me || {});
+// Enlace de invitación: ?e=CODIGO&l=ID_LIDER&fb=CONFIG
+(() => {
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.get('e')) {
+      if (q.get('fb')) S.cloud.config = JSON.parse(decodeURIComponent(escape(atob(q.get('fb')))));
+      if (!S.cloud.team) S.cloud.pending = { code: q.get('e').toUpperCase(), lider: q.get('l') || '' };
+      localStorage.setItem(LS, JSON.stringify(S));
+      history.replaceState(null, '', location.pathname + (location.hash || '#/'));
+    }
+  } catch (e) { console.warn('Invitación inválida', e); }
+})();
+function inviteLink(liderId) {
+  const fb = S.cloud.config ? btoa(unescape(encodeURIComponent(JSON.stringify(S.cloud.config)))) : '';
+  return `${location.origin}${location.pathname}?e=${S.cloud.team}${liderId ? '&l=' + liderId : ''}${fb ? '&fb=' + encodeURIComponent(fb) : ''}`;
+}
 function persist() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { toast('⚠️ El celular no tiene espacio para guardar más.'); } }
 
 const DB = {
@@ -104,9 +120,10 @@ const M = {
   lideres: {
     t: 'Líderes', ic: '🧑‍🤝‍🧑', c: '#8E24AA', d: 'Quién responde por cada zona',
     fields: [{ k: 'nombre', l: 'Nombre', req: 1 }, { k: 'tel', l: 'Celular', type: 'tel' }, { k: 'zona', l: 'Barrio o vereda', type: 'zona' },
+    { k: 'email', l: 'Correo Gmail del líder (para darle acceso a la app)', type: 'email' },
     { k: 'prometidos', l: 'Votos que promete', type: 'number' }, { k: 'tipo', l: 'Tipo de líder', type: 'select', opts: ['Comunal (JAC)', 'Religioso', 'Deportivo', 'Juvenil', 'Mujeres', 'Comerciante', 'Rural', 'Otro'] },
     { k: 'notas', l: 'Notas', type: 'textarea' }],
-    title: x => x.nombre, sub: x => x.zona || '', chips: x => `<span class="chip g">🎯 ${num(x.prometidos)} votos prometidos</span><span class="chip b">🗳️ ${num(DB.list('votantes').filter(v => v.lider === x.id).length)} registrados</span>` + (x.tipo ? `<span class="chip">${esc(x.tipo)}</span>` : ''),
+    title: x => x.nombre, sub: x => x.zona || '', chips: x => `<span class="chip g">🎯 ${num(x.prometidos)} votos prometidos</span><span class="chip b">🗳️ ${num(DB.list('votantes').filter(v => v.lider === x.id).length)} registrados</span>` + (x.tipo ? `<span class="chip">${esc(x.tipo)}</span>` : '') + (Object.values(Cloud.members || {}).some(p => p.liderId === x.id) ? '<span class="chip g">📲 Ya usa la app</span>' : ''),
     phone: 'tel'
   },
   zonas: {
@@ -294,7 +311,16 @@ function home() {
     <div><b>${num(st.comp)}</b><span>votos seguros y probables</span></div>
     <div><b>${num(st.total)}</b><span>votantes registrados</span></div>
   </div>
-  <div class="card"><div class="row"><b class="grow">🎯 Meta de votos</b><b>${meta ? num(meta) : '<a href="#/ajustes">Ponla aquí</a>'}</b></div>
+`;
+  if (S.me.rol === 'lider') {
+    const mine = visibleList('votantes').filter(v => !S.me.liderId || v.lider === S.me.liderId || v.owner === Cloud.uid);
+    const ld = S.me.liderId && DB.get('lideres', S.me.liderId), prom = Number((ld || {}).prometidos || 0);
+    h += `<div class="card" style="border:3px solid #1E88E5"><b>🙌 Hola${ld ? ' ' + esc(String(ld.nombre).split(' ')[0]) : ''}, estos son tus votantes</b>
+      <div class="bar" style="margin:.5rem 0"><i style="width:${prom ? Math.min(100, Math.round(mine.length * 100 / prom)) : 0}%"></i></div>
+      <div class="small muted" style="margin-bottom:.6rem">Has registrado ${num(mine.length)}${prom ? ' de ' + num(prom) + ' que prometiste' : ''}.</div>
+      <a class="btn big" href="#/m/votantes/nuevo" style="background:#1E88E5">➕ Registrar votante</a></div>`;
+  }
+  if (S.me.rol !== 'lider') h += `  <div class="card"><div class="row"><b class="grow">🎯 Meta de votos</b><b>${meta ? num(meta) : '<a href="#/ajustes">Ponla aquí</a>'}</b></div>
     <div class="bar" style="margin:.5rem 0"><i style="width:${pct}%"></i></div>
     <div class="small muted">${meta ? `Llevamos el ${pct}% de la meta. Los líderes prometen ${num(st.prom)} votos.` : 'Escribe la meta en Ajustes para ver el avance.'}</div></div>`;
   if (!standalone) h += `<div class="card" style="border:3px dashed var(--main)"><b>📲 Instala la app en tu celular</b><p class="small muted" style="margin:.3rem 0 .6rem">Así queda como un ícono más y se abre aunque no haya internet.</p>
@@ -367,6 +393,7 @@ function list(k) {
     if (act === 'share') waShare(m.share ? m.share(it) : itemText(k, it));
     if (act === 'copy') navigator.clipboard.writeText(m.share(it)).then(() => toast('Copiado ✅'));
     if (act === 'cal') window.open(gcal(it), '_blank');
+    if (act === 'access') giveAccess(it);
   };
 }
 function card(k, x, canEdit) {
@@ -377,9 +404,16 @@ function card(k, x, canEdit) {
   if (ph) acts += `<a class="btn sm sec" href="tel:${esc(String(ph).replace(/\s/g, ''))}">📞 Llamar</a><button class="btn sm wa" data-act="wa" data-id="${x.id}">💬 WhatsApp</button>`;
   if (k !== 'votantes') acts += `<button class="btn sm wa" data-act="share" data-id="${x.id}">📤 Compartir</button>`;
   if (m.share) acts += `<button class="btn sm sec" data-act="copy" data-id="${x.id}">📋 Copiar</button>`;
+  if (k === 'lideres' && isBoss()) acts += `<button class="btn sm" data-act="access" data-id="${x.id}" style="background:#8E24AA">📲 Dar acceso a la app</button>`;
   if (m.cal && x.fecha) acts += `<button class="btn sm sec" data-act="cal" data-id="${x.id}">📆 A mi calendario</button>`;
   acts += `<a class="btn sm sec" href="#/m/${k}/${x.id}">${canEdit ? '✏️ Editar' : '👁️ Ver'}</a>`;
   return `<div class="item ${x.hecho ? 'done' : ''}" style="--c:${m.c}"><div class="tt">${esc(m.title(x))}</div><div class="small muted">${esc(m.sub(x))}</div><div>${m.chips ? m.chips(x) : ''}${isAdmin() && Array.isArray(x.ver) && x.ver.length < ALL_ROLES.length ? `<span class="chip r">👁️ Solo: ${esc(x.ver.map(r => r === 'gerente' ? 'Admin' : ROLES[r].split(' ')[0]).join(', '))}</span>` : ''}</div><div class="acts">${acts}</div></div>`;
+}
+function giveAccess(l) {
+  if (!Cloud.active()) return openModal(`<h2 style="margin-top:0">📲 Primero conecta la nube</h2><p>Para que ${esc(l.nombre)} registre sus votantes desde su celular, la app debe estar conectada al equipo en la nube (Ajustes › Equipo en la nube, paso 4 de la guía).</p><a class="btn big" href="#/ajustes" onclick="closeModal()">Ir a Ajustes</a>`);
+  if (!l.email || !/@/.test(l.email)) { toast('Primero escribe el correo Gmail del líder (toca Editar).', 4500); return; }
+  const txt = `Hola ${String(l.nombre).split(' ')[0]} 👋. Te doy acceso a la app de la campaña de ${S.cfg.candidato} para que registres a las personas que nos acompañan.\n\n1️⃣ Abre este enlace en Chrome:\n${inviteLink(l.id)}\n2️⃣ Toca *Entrar con Google* con tu correo ${l.email}\n3️⃣ Toca ⋮ › *Instalar aplicación* para dejarla en tu celular.\n\nAllí verás el botón *➕ Registrar votante*. ¡Gracias por tu compromiso! 🙌`;
+  window.open(l.tel ? `https://wa.me/${telWa(l.tel)}?text=${encodeURIComponent(txt)}` : 'https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
 }
 function pickTemplate(p) {
   const tpls = DB.list('mensajes');
@@ -420,6 +454,8 @@ function form(k, id) {
   const zonas = [...new Set(DB.list('zonas').map(z => z.nombre).filter(Boolean))].sort();
   const lideres = DB.list('lideres').slice().sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
   if (!id && S.me.rol === 'coordinador' && S.me.zona) x.zona = S.me.zona;
+  const myLider = S.me.rol === 'lider' && S.me.liderId;
+  if (k === 'votantes' && myLider && !id) { x.lider = S.me.liderId; const ld = DB.get('lideres', S.me.liderId); if (ld && ld.zona) x.zona = x.zona || ld.zona; }
   if (!id && ['finanzas', 'encuestas'].includes(k)) x.fecha = hoy();
   const field = f => {
     const v = x[f.k] ?? '', dis = ro ? 'disabled' : '', rq = f.req ? ' *' : '';
@@ -429,7 +465,8 @@ function form(k, id) {
       case 'select': return `<label class="f"><span>${esc(f.l)}${rq}</span><select name="${f.k}" ${dis}><option value="">— Escoge —</option>${f.opts.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
       case 'seg': return `<div class="f" style="font-weight:700;margin-bottom:.3rem">${esc(f.l)}${rq}</div><div class="seg" data-seg="${f.k}">${f.opts.map(o => `<button type="button" class="${o === v ? 'on' : ''}" ${dis}>${esc(o)}</button>`).join('')}</div><input type="hidden" name="${f.k}" value="${esc(v)}">`;
       case 'zona': return `<label class="f"><span>${esc(f.l)}${rq}</span><input name="${f.k}" list="dl-zonas" value="${esc(v)}" placeholder="Escribe o escoge" ${dis}></label>`;
-      case 'lider': return `<label class="f"><span>${esc(f.l)}${rq}</span><select name="${f.k}" ${dis}><option value="">— Ninguno —</option>${lideres.map(l => `<option value="${l.id}" ${l.id === v ? 'selected' : ''}>${esc(l.nombre)}${l.zona ? ' (' + esc(l.zona) + ')' : ''}</option>`).join('')}</select></label>`;
+      case 'lider': if (myLider) return `<input type="hidden" name="${f.k}" value="${esc(S.me.liderId)}"><div class="alert b small">👤 Este votante queda registrado a tu nombre.</div>`;
+        return `<label class="f"><span>${esc(f.l)}${rq}</span><select name="${f.k}" ${dis}><option value="">— Ninguno —</option>${lideres.map(l => `<option value="${l.id}" ${l.id === v ? 'selected' : ''}>${esc(l.nombre)}${l.zona ? ' (' + esc(l.zona) + ')' : ''}</option>`).join('')}</select></label>`;
       default: return `<label class="f"><span>${esc(f.l)}${rq}</span><input name="${f.k}" type="${f.type === 'number' ? 'number' : f.type || 'text'}" ${f.type === 'number' ? 'inputmode="numeric"' : ''} value="${esc(v)}" ${dis}></label>`;
     }
   };
@@ -464,6 +501,7 @@ function form(k, id) {
     }
     if (k === 'votantes' && it.cedula && DB.list('votantes').some(v => v.cedula == it.cedula && v.id !== it.id)) return toast('⚠️ Ya hay un votante con esa cédula.', 3500);
     if (isAdmin() && !PRIVATE_COLS.includes(k)) it.ver = ['gerente'].concat([...document.querySelectorAll('[data-ver]')].filter(c => c.checked).map(c => c.dataset.ver));
+    if (k === 'lideres' && it.email) it.email = it.email.toLowerCase();
     if (k === 'zonas' && it.nombre) it.nombre = it.nombre.replace(/\s+/g, ' ');
     DB.save(k, it); toast('Guardado ✅'); history.back();
   };
@@ -576,7 +614,7 @@ function ayudaInstalar() {
   $('#shareApp').onclick = shareApp;
 }
 function shareApp() {
-  const txt = `📲 Instala la app de la campaña de ${S.cfg.candidato}: ${location.origin}${location.pathname}${S.cloud.team ? `\nCódigo del equipo: *${S.cloud.team}*` : ''}\nÁbrela en Chrome y toca ⋮ › Instalar aplicación.`;
+  const txt = `📲 Instala la app de la campaña de ${S.cfg.candidato}: ${S.cloud.team ? inviteLink('') : location.origin + location.pathname}\nÁbrela en Chrome${S.cloud.team ? ', toca *Entrar con Google*' : ''} y luego ⋮ › Instalar aplicación.`;
   window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
 }
 
@@ -624,7 +662,7 @@ function ajustes() {
   h += `<div class="card"><h3>💾 Copia de seguridad</h3><p class="small muted">Guarda una copia de todos los datos de este celular en un archivo.</p>
     <div class="row"><button class="btn sec grow" id="bk">⬇️ Descargar copia</button><label class="btn sec grow">⬆️ Restaurar copia<input type="file" id="rs" accept=".json,application/json" hidden></label></div></div>
     <div class="card"><a class="btn big sec" href="#/ayuda">📲 Cómo instalar la app</a></div>
-    <p class="small muted" style="text-align:center">${esc(c.appNombre)} · versión web 1.1</p>`;
+    <p class="small muted" style="text-align:center">${esc(c.appNombre)} · versión web 1.2</p>`;
   $('#app').innerHTML = h;
 
   $('#fsSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.cfg.fs = Number(b.dataset.v); persist(); applyTheme(); ajustes(); };
@@ -683,20 +721,21 @@ function equipo() {
   let h = `<div class="band" style="background:#37474F"><span class="ic">👥</span><h1>Equipo y roles</h1></div>
   <div class="card small"><b>Qué ve cada rol:</b><ul style="margin:.4rem 0 0;padding-left:1.2rem">
   <li><b>Administrador</b> (el candidato y una persona más, máximo 2): ve todo, incluidas finanzas, asigna roles y decide quién ve cada publicación.</li><li><b>Coordinador de zona:</b> todo lo de su zona, menos finanzas.</li>
-  <li><b>Líder:</b> sus propios votantes, agenda, tareas, mensajes y propuestas.</li><li><b>Voluntario / Testigo:</b> agenda, tareas, mensajes, propuestas y día de elecciones.</li></ul></div>`;
+  <li><b>Líder:</b> registra y ve solo sus propios votantes (dale acceso desde Líderes › 📲 Dar acceso), agenda, tareas, mensajes y propuestas.</li><li><b>Voluntario / Testigo:</b> agenda, tareas, mensajes, propuestas y día de elecciones.</li></ul></div>`;
   if (!Cloud.active()) { h += `<div class="alert y">Para manejar el equipo primero conecta la nube en <a href="#/ajustes">Ajustes</a>.</div>`; $('#app').innerHTML = h; return; }
   const mem = Object.values(Cloud.members || {}).sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
   const gerente = S.me.rol === 'gerente';
   h += `<p class="small muted">${mem.length} persona(s). Código para invitar: <b>${esc(S.cloud.team)}</b></p>`;
   h += mem.map(p => `<div class="item" style="--c:#37474F"><div class="tt">${esc(p.nombre || p.email)}</div><div class="small muted">${esc(p.email || '')}</div>
     ${gerente && p.uid !== Cloud.uid ? `<div class="row" style="margin-top:.5rem"><select data-rol="${p.uid}" class="grow">${Object.entries(ROLES).map(([k, l]) => `<option value="${k}" ${k === p.rol ? 'selected' : ''}>${l}</option>`).join('')}</select>
-    <input data-zona="${p.uid}" class="grow" placeholder="Zona" value="${esc(p.zona || '')}" list="dl-z2"></div>` : `<span class="chip b">${esc(ROLES[p.rol] || p.rol)}</span>${p.zona ? `<span class="chip">${esc(p.zona)}</span>` : ''}`}</div>`).join('');
+    <input data-zona="${p.uid}" class="grow" placeholder="Zona" value="${esc(p.zona || '')}" list="dl-z2"></div>${p.rol === 'lider' ? `<select data-lid="${p.uid}" style="margin-top:.4rem"><option value="">— ¿Qué líder es? —</option>${DB.list('lideres').map(l => `<option value="${l.id}" ${l.id === p.liderId ? 'selected' : ''}>${esc(l.nombre)}</option>`).join('')}</select>` : ''}` : `<span class="chip b">${esc(ROLES[p.rol] || p.rol)}</span>${p.zona ? `<span class="chip">${esc(p.zona)}</span>` : ''}`}</div>`).join('');
   h += `<datalist id="dl-z2">${DB.list('zonas').map(z => `<option value="${esc(z.nombre)}">`).join('')}</datalist>`;
   $('#app').innerHTML = h;
   document.querySelectorAll('[data-rol]').forEach(s => s.onchange = () => {
     if (s.value === 'gerente' && Object.values(Cloud.members || {}).filter(p => p.rol === 'gerente').length >= 2) { toast('Ya hay 2 administradores. Quítale el rol a uno antes de dar otro.', 4500); return equipo(); }
     Cloud.setMember(s.dataset.rol, { rol: s.value });
   });
+  document.querySelectorAll('[data-lid]').forEach(s => s.onchange = () => Cloud.setMember(s.dataset.lid, { liderId: s.value }));
   document.querySelectorAll('[data-zona]').forEach(s => s.onchange = () => Cloud.setMember(s.dataset.zona, { zona: s.value.trim() }));
 }
 
@@ -717,6 +756,7 @@ const Cloud = {
       firebase.auth().getRedirectResult().catch(e => toast('No se pudo entrar: ' + e.message, 4000));
       firebase.auth().onAuthStateChanged(u => {
         this.user = u; this.uid = u ? u.uid : null;
+        if (u && !S.cloud.team && S.cloud.pending) { const p = S.cloud.pending; delete S.cloud.pending; persist(); this.joinTeam(p.code, p.lider); }
         if (u && S.cloud.team) this.start(); else { this.stop(); this.status = u ? '' : '☁️ Entra con Google en Ajustes para sincronizar.'; }
         route();
       });
@@ -737,13 +777,18 @@ const Cloud = {
       await this.uploadAll(); this.start(); toast('Equipo creado. Código: ' + code, 5000); ajustes();
     } catch (e) { toast('No se pudo crear el equipo: ' + e.message, 5000); }
   },
-  async joinTeam(code) {
+  async joinTeam(code, liderId) {
     if (code.length !== 6) return toast('El código tiene 6 letras.');
     try {
       const t = await this.db.collection('teams').doc(code).get();
       if (!t.exists) return toast('Ese código no existe. Revísalo.');
       const mref = t.ref.collection('members').doc(this.uid), me = await mref.get().catch(() => null);
-      if (!me || !me.exists) await mref.set({ uid: this.uid, nombre: this.user.displayName || '', email: this.user.email || '', rol: 'voluntario', zona: '' });
+      if (!me || !me.exists) {
+        const base = { uid: this.uid, nombre: this.user.displayName || '', email: (this.user.email || '').toLowerCase(), zona: '' };
+        let ok = false;
+        if (liderId) { try { await mref.set(Object.assign({}, base, { rol: 'lider', liderId })); ok = true; } catch (e) { toast('Tu correo no coincide con el que registró la campaña. Entraste como voluntario; pide al administrador que lo revise.', 6000); } }
+        if (!ok) await mref.set(Object.assign({}, base, { rol: 'voluntario' }));
+      }
       S.cloud.team = code; S.data = {}; S.seeded = true; persist();
       this.start(); toast('¡Bienvenido al equipo! El gerente te asignará tu rol.', 5000); ajustes();
     } catch (e) { toast('No se pudo unir: ' + e.message, 5000); }
@@ -770,8 +815,8 @@ const Cloud = {
     }, e => this.err(e)));
     this.unsubs.push(t.collection('members').doc(this.uid).onSnapshot(d => {
       if (!d.exists) { this.status = '⚠️ Ya no perteneces a este equipo.'; return; }
-      const m = d.data(), changed = m.rol !== S.me.rol || m.zona !== S.me.zona || !this.dataUnsubs || !this.dataUnsubs.length;
-      S.me = { rol: m.rol, zona: m.zona || '', nombre: m.nombre }; persist();
+      const m = d.data(), changed = m.rol !== S.me.rol || m.zona !== S.me.zona || (m.liderId || '') !== (S.me.liderId || '') || !this.dataUnsubs || !this.dataUnsubs.length;
+      S.me = { rol: m.rol, zona: m.zona || '', nombre: m.nombre, liderId: m.liderId || '' }; persist();
       if (changed) this.listenData();
       rerender();
     }, e => this.err(e)));

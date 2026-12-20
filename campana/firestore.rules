@@ -23,6 +23,10 @@ service cloud.firestore {
         // Al unirse, cada persona entra como voluntario. Solo el dueño del equipo entra como gerente.
         allow create: if signed() && uid == request.auth.uid && (
           request.resource.data.rol == 'voluntario' ||
+          // Líder invitado: su correo de Google debe ser el que la campaña escribió en su ficha de líder
+          (request.resource.data.rol == 'lider'
+            && get(/databases/$(db)/documents/teams/$(t)/items/$(request.resource.data.liderId)).data.col == 'lideres'
+            && get(/databases/$(db)/documents/teams/$(t)/items/$(request.resource.data.liderId)).data.email == request.auth.token.email) ||
           (request.resource.data.rol == 'gerente' && get(/databases/$(db)/documents/teams/$(t)).data.owner == request.auth.uid));
         // Solo los administradores cambian roles y zonas
         allow update, delete: if isGerente(t);

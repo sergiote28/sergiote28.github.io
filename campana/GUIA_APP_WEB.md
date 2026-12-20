@@ -52,8 +52,16 @@ Se hace una sola vez, desde un computador, unos 15 minutos.
 6. Engranaje ⚙️ › **Configuración del proyecto** › en “Tus apps” toca **</>** (Web) › registra la app › copia el bloque **firebaseConfig**.
 7. En la app: **Ajustes › Equipo en la nube** › pega ese bloque › **Conectar** › **Entrar con Google** › **Crear el equipo**.
 8. La app te da un **código de 6 letras**. Toca **Invitar por WhatsApp**.
-9. Cada integrante instala la app, pega la misma configuración, entra con Google y toca **Unirme al equipo** con el código.
+9. Cada integrante abre el enlace de invitación que le llega por WhatsApp y toca **Entrar con Google**. Queda unido al equipo solo, sin pegar nada.
 10. En **Equipo** le asignas a cada uno su rol y su zona. Dale el rol **Administrador** a la segunda persona de confianza.
+
+### Dar acceso a los líderes para que registren sus votantes
+1. En **Líderes**, crea o edita al líder y escribe su **correo Gmail** y su celular.
+2. Toca **📲 Dar acceso a la app**. Se abre WhatsApp con un enlace especial para ese líder.
+3. El líder abre el enlace, toca **Entrar con Google** con ese mismo correo y ya queda conectado como líder, sin configurar nada.
+4. En su inicio verá **➕ Registrar votante** y su avance frente a los votos que prometió. Cada votante que registre queda a su nombre y solo él y los administradores lo ven.
+
+Si el correo no coincide, entra como voluntario y el administrador lo corrige en **Equipo**.
 
 ### Decidir quién ve cada cosa
 Al crear o editar una actividad, tarea, mensaje, propuesta, etc., el administrador ve el recuadro **“¿Quién puede ver esto?”** y marca los roles que la pueden ver. Si desmarca a los voluntarios, ellos no la reciben en su celular.
