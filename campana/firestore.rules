@@ -1,0 +1,58 @@
+rules_version = '2';
+// Reglas de seguridad para CampañaPro web.
+// Pegar completo en Firebase › Firestore Database › Reglas › Publicar.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signed() { return request.auth != null; }
+    function memberPath(t) { return /databases/$(db)/documents/teams/$(t)/members/$(request.auth.uid); }
+    function isMember(t) { return signed() && exists(memberPath(t)); }
+    function me(t) { return get(memberPath(t)).data; }
+    function isGerente(t) { return isMember(t) && me(t).rol == 'gerente'; }
+    function isBoss(t) { return isMember(t) && me(t).rol in ['gerente', 'coordinador']; }
+
+    match /teams/{t} {
+      // Leer el equipo (nombre del candidato y configuración) para poder unirse con el código
+      allow get: if signed();
+      allow list: if false;
+      allow create: if signed() && request.resource.data.owner == request.auth.uid;
+      allow update: if isGerente(t);
+      allow delete: if false;
+
+      match /members/{uid} {
+        allow read: if isMember(t) || (signed() && uid == request.auth.uid);
+        // Al unirse, cada persona entra como voluntario. Solo el dueño del equipo entra como gerente.
+        allow create: if signed() && uid == request.auth.uid && (
+          request.resource.data.rol == 'voluntario' ||
+          (request.resource.data.rol == 'gerente' && get(/databases/$(db)/documents/teams/$(t)).data.owner == request.auth.uid));
+        // Solo el gerente cambia roles y zonas
+        allow update, delete: if isGerente(t);
+      }
+
+      // Agenda, tareas, líderes, zonas, mensajes, propuestas, peticiones, redes, encuestas, mesas, transporte
+      match /items/{id} {
+        allow read: if isMember(t);
+        allow create: if isMember(t) && request.resource.data.owner == request.auth.uid;
+        allow update: if isMember(t);
+        allow delete: if isBoss(t) || (isMember(t) && resource.data.owner == request.auth.uid);
+      }
+
+      // Finanzas: solo el gerente
+      match /finanzas/{id} {
+        allow read, write: if isGerente(t);
+      }
+
+      // Votantes: datos personales protegidos (Ley 1581)
+      match /votantes/{id} {
+        allow read: if isGerente(t)
+          || (isMember(t) && me(t).rol == 'coordinador' && resource.data.zona == me(t).zona)
+          || (isMember(t) && resource.data.owner == request.auth.uid);
+        allow create: if isMember(t) && request.resource.data.owner == request.auth.uid
+          && request.resource.data.autoriza == true;
+        allow update: if isGerente(t)
+          || (isMember(t) && resource.data.owner == request.auth.uid)
+          || (isMember(t) && me(t).rol == 'coordinador' && resource.data.zona == me(t).zona);
+        allow delete: if isGerente(t) || (isMember(t) && resource.data.owner == request.auth.uid);
+      }
+    }
+  }
+}
