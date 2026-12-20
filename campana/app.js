@@ -46,6 +46,9 @@ try { S = JSON.parse(localStorage.getItem(LS)) || {}; } catch (e) { S = {}; }
 S.cfg = Object.assign({}, DEFAULT_CFG, S.cfg || {});
 S.data = S.data || {};
 S.cloud = S.cloud || {};
+// Nube de la campaña (Firebase). Estos datos no son secretos: la seguridad está en firestore.rules.
+const DEFAULT_FB = { apiKey: 'AIzaSyBAlxy_dNFcrpcKqlsi_wQa83urdfYTyug', authDomain: 'campanapro-46e07.firebaseapp.com', projectId: 'campanapro-46e07', storageBucket: 'campanapro-46e07.firebasestorage.app', messagingSenderId: '173643210467', appId: '1:173643210467:web:0d1dfa7cfd3d59ba4bafd6' };
+if (!S.cloud.config) S.cloud.config = DEFAULT_FB;
 S.me = Object.assign({ rol: 'gerente', nombre: '', zona: '' }, S.me || {});
 // Enlace de invitación: ?e=CODIGO&l=ID_LIDER&fb=CONFIG
 (() => {
@@ -642,7 +645,7 @@ function ajustes() {
     <label class="f"><span>Pega aquí la configuración de Firebase (firebaseConfig)</span><textarea id="fbCfg" placeholder='{ apiKey: "...", authDomain: "...", projectId: "...", appId: "..." }'></textarea></label>
     <button class="btn big" id="fbSave">Conectar</button>`;
   } else if (!Cloud.user) {
-    h += `<p class="small">Firebase conectado. Ahora entra con tu cuenta de Google.</p><button class="btn big" id="login">Entrar con Google</button><button class="btn sec sm" id="fbReset" style="margin-top:.6rem">Quitar configuración de Firebase</button>`;
+    h += `<p class="small">La nube del equipo está lista. Entra con tu cuenta de Google para trabajar con el equipo.</p><button class="btn big" id="login">Entrar con Google</button>${S.cloud.config.projectId !== DEFAULT_FB.projectId ? '<button class="btn sec sm" id="fbReset" style="margin-top:.6rem">Quitar configuración de Firebase</button>' : ''}`;
   } else if (!S.cloud.team) {
     h += `<p class="small">Hola <b>${esc(Cloud.user.displayName || Cloud.user.email)}</b>.</p>
     <button class="btn big ok" id="newTeam">Crear el equipo de la campaña (soy el gerente)</button>
@@ -662,7 +665,7 @@ function ajustes() {
   h += `<div class="card"><h3>💾 Copia de seguridad</h3><p class="small muted">Guarda una copia de todos los datos de este celular en un archivo.</p>
     <div class="row"><button class="btn sec grow" id="bk">⬇️ Descargar copia</button><label class="btn sec grow">⬆️ Restaurar copia<input type="file" id="rs" accept=".json,application/json" hidden></label></div></div>
     <div class="card"><a class="btn big sec" href="#/ayuda">📲 Cómo instalar la app</a></div>
-    <p class="small muted" style="text-align:center">${esc(c.appNombre)} · versión web 1.2</p>`;
+    <p class="small muted" style="text-align:center">${esc(c.appNombre)} · versión web 1.3</p>`;
   $('#app').innerHTML = h;
 
   $('#fsSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.cfg.fs = Number(b.dataset.v); persist(); applyTheme(); ajustes(); };
