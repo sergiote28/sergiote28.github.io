@@ -260,8 +260,10 @@ function applyTheme() {
   M.propuestas.c = c.color;
   document.title = `${c.appNombre} · ${c.candidato}`;
 }
+const DEFAULT_FOTO = 'icons/candidato.jpg'; // foto oficial que viene de fábrica
+const fotoUrl = () => S.cfg.foto || DEFAULT_FOTO;
 const iniciales = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
-const fotoHtml = (cls) => S.cfg.foto ? `<img class="${cls}" src="${esc(S.cfg.foto)}" alt="Foto de ${esc(S.cfg.candidato)}">` : `<div class="${cls} ini">${esc(iniciales(S.cfg.candidato))}</div>`;
+const fotoHtml = (cls) => `<img class="${cls}" src="${esc(fotoUrl())}" alt="Foto de ${esc(S.cfg.candidato)}">`;
 function header(back) {
   const c = S.cfg;
   $('#brand').innerHTML = `${fotoHtml('')}<div style="min-width:0"><div class="t1">${esc(c.candidato)}</div><div class="t2">${esc(c.cargo)} de ${esc(c.municipio)} · ${esc(c.appNombre)}</div></div>`;
@@ -630,8 +632,8 @@ function ajustes() {
   <div class="card"><h3>🔤 Tamaño de letra</h3><div class="seg" id="fsSeg">${[[1, 'Normal'], [1.15, 'Grande'], [1.3, 'Muy grande']].map(([v, l]) => `<button data-v="${v}" class="${Number(c.fs) === v ? 'on' : ''}">${l}</button>`).join('')}</div>
   <label class="chk"><input type="checkbox" id="dark" ${c.dark ? 'checked' : ''}><span>🌙 Modo nocturno</span></label></div>
   <form id="cfgF" class="card"><h3>🧑‍💼 Candidato y campaña</h3>${boss ? '' : '<p class="small muted">Solo los administradores pueden cambiar estos datos.</p>'}
-  <div>${c.foto ? `<img class="photoPrev" src="${esc(c.foto)}" alt="">` : `<div class="photoPrev ini" style="font-size:2rem">${esc(iniciales(c.candidato))}</div>`}</div>
-  ${boss ? `<label class="btn sec" style="margin-bottom:.9rem">📷 Subir foto oficial del candidato<input type="file" id="foto" accept="image/*" hidden></label>${c.foto ? ' <button type="button" class="btn sec" id="quitarFoto" style="margin-bottom:.9rem">Quitar foto</button>' : ''}` : ''}
+  <div><img class="photoPrev" src="${esc(fotoUrl())}" alt=""></div>
+  ${boss ? `<label class="btn sec" style="margin-bottom:.9rem">📷 Cambiar foto del candidato<input type="file" id="foto" accept="image/*" hidden></label>${c.foto ? ' <button type="button" class="btn sec" id="quitarFoto" style="margin-bottom:.9rem">Volver a la foto oficial</button>' : ''}` : ''}
   ${cfgField('candidato', 'Nombre del candidato')}${cfgField('cargo', 'Cargo (Alcaldía, Concejo, Gobernación…)')}${cfgField('municipio', 'Municipio')}${cfgField('depto', 'Departamento')}
   ${cfgField('partido', 'Partido o movimiento')}${cfgField('lema', 'Lema de la campaña')}${cfgField('periodo', 'Periodo')}
   ${cfgField('fecha', 'Fecha de elecciones', 'date')}${cfgField('meta', 'Meta de votos', 'number', 'inputmode="numeric"')}${cfgField('tope', 'Tope legal de gastos (pesos)', 'number', 'inputmode="numeric"')}
@@ -665,7 +667,7 @@ function ajustes() {
   h += `<div class="card"><h3>💾 Copia de seguridad</h3><p class="small muted">Guarda una copia de todos los datos de este celular en un archivo.</p>
     <div class="row"><button class="btn sec grow" id="bk">⬇️ Descargar copia</button><label class="btn sec grow">⬆️ Restaurar copia<input type="file" id="rs" accept=".json,application/json" hidden></label></div></div>
     <div class="card"><a class="btn big sec" href="#/ayuda">📲 Cómo instalar la app</a></div>
-    <p class="small muted" style="text-align:center">${esc(c.appNombre)} · versión web 1.3</p>`;
+    <p class="small muted" style="text-align:center">${esc(c.appNombre)} · versión web 1.4</p>`;
   $('#app').innerHTML = h;
 
   $('#fsSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.cfg.fs = Number(b.dataset.v); persist(); applyTheme(); ajustes(); };
