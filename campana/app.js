@@ -317,6 +317,7 @@ function home() {
     <div><b>${num(st.total)}</b><span>votantes registrados</span></div>
   </div>
 `;
+  h += cloudCard();
   if (S.me.rol === 'lider') {
     const mine = visibleList('votantes').filter(v => !S.me.liderId || v.lider === S.me.liderId || v.owner === Cloud.uid);
     const ld = S.me.liderId && DB.get('lideres', S.me.liderId), prom = Number((ld || {}).prometidos || 0);
@@ -332,7 +333,7 @@ function home() {
     ${installEvt ? '<button class="btn big" id="btnInstall">Instalar ahora</button>' : '<a class="btn big" href="#/ayuda">Ver cómo instalarla</a>'}</div>`;
   if (late.length) h += `<a href="#/m/tareas" style="text-decoration:none"><div class="alert r">⚠️ Hay ${late.length} tarea(s) atrasada(s). Toca para verlas.</div></a>`;
   if (hoyEv.length) h += `<div class="card"><b>📅 Hoy</b>${hoyEv.map(x => `<div style="margin-top:.4rem">• <b>${esc(x.hora || '')}</b> ${esc(x.titulo)} <span class="muted">${esc(x.lugar || '')}</span></div>`).join('')}</div>`;
-  if (Cloud.status) h += `<div class="alert ${Cloud.active() ? 'g' : 'y'} small">${esc(Cloud.status)}</div>`;
+  if (Cloud.status && Cloud.user) h += `<div class="alert ${Cloud.active() ? 'g' : 'y'} small">${esc(Cloud.status)}</div>`;
   h += `<button class="btn wa big" id="waHome" style="margin-bottom:.9rem">📤 Enviar resumen de la campaña por WhatsApp</button>`;
   h += `<div class="grid">${TILES.filter(t => can(t[0]) && (t[0] !== 'equipo' || isBoss())).map(tile).join('')}</div>
   <p class="small muted" style="text-align:center;margin-top:1.4rem">Tu rol: <b>${esc(ROLES[S.me.rol])}</b>${S.me.zona ? ' · Zona: ' + esc(S.me.zona) : ''}</p>`;
@@ -340,6 +341,20 @@ function home() {
   $('#waHome').onclick = () => waShare(`🗳️ *${c.candidato}* — ${c.cargo} de ${c.municipio}\n📅 Faltan ${num(d)} días para las elecciones (${fechaBonita(c.fecha)})\n✅ Votos seguros y probables: ${num(st.comp)}${meta ? ' de ' + num(meta) + ' (' + pct + '%)' : ''}\n👥 Votantes registrados: ${num(st.total)}\n🧑‍🤝‍🧑 Votos prometidos por líderes: ${num(st.prom)}${hoyEv.length ? '\n\n📅 *Hoy:*\n' + hoyEv.map(x => `• ${x.hora || ''} ${x.titulo} ${x.lugar ? '(' + x.lugar + ')' : ''}`).join('\n') : ''}`);
   const bi = $('#btnInstall'); if (bi) bi.onclick = async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; route(); };
 }
+// Tarjeta grande para conectarse al equipo (evita que alguien vea la app vacía sin saber por qué)
+function cloudCard() {
+  if (Cloud.active()) return Cloud.user && S.me.rol === 'voluntario' ? `<div class="alert b small">👋 Entraste al equipo como <b>voluntario</b>. El administrador te asignará tu rol (líder, coordinador…) para que veas y registres más información.</div>` : '';
+  const btn = '<button class="btn big" data-login="1" style="background:#4285F4">🔐 Entrar con Google</button>';
+  if (S.cloud.pending) return `<div class="card" style="border:3px solid #4285F4"><b>👋 Te invitaron al equipo de campaña de ${esc(S.cfg.candidato)}</b><p class="small muted" style="margin:.3rem 0 .7rem">Toca el botón y entra con tu cuenta de Google. En segundos verás la información del equipo.</p>${btn}</div>`;
+  if (S.cloud.team && !Cloud.user) return `<div class="card" style="border:3px solid #4285F4"><b>🔐 Entra para ver la información del equipo</b><p class="small muted" style="margin:.3rem 0 .7rem">Sin entrar, solo ves lo que hay guardado en este celular.</p>${btn}</div>`;
+  if (!S.cloud.team && S.me.rol === 'gerente') return `<div class="card" style="border:3px dashed #F9A825"><b>⚠️ Tus datos están solo en este celular</b><p class="small muted" style="margin:.3rem 0 .7rem">Para que el equipo vea lo que registras, entra con Google y crea el equipo. Después invita a los demás desde Ajustes.</p><a class="btn big" href="#/ajustes" style="background:#F9A825;color:#3b2f00">☁️ Conectar el equipo</a></div>`;
+  return '';
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('[data-login]')) return;
+  if (!window.firebase || !Cloud.db) { toast('Conectando con la nube… intenta de nuevo en unos segundos.'); Cloud.init(); return; }
+  Cloud.login();
+});
 function tile(t) {
   const [k, tt, ic, c, d, tc0] = t; const m = M[k];
   const href = m ? `#/m/${k}` : `#/${k}`;
@@ -619,6 +634,7 @@ function ayudaInstalar() {
   $('#shareApp').onclick = shareApp;
 }
 function shareApp() {
+  if (!S.cloud.team) return openModal(`<h2 style="margin-top:0">⚠️ Primero crea el equipo</h2><p>Si envías el enlace ahora, la otra persona verá la app <b>vacía</b>, porque tus datos están solo en este celular.</p><p>Ve a <b>Ajustes › Equipo en la nube</b>, entra con Google y toca <b>Crear el equipo</b>. Después usa <b>Invitar por WhatsApp</b>.</p><a class="btn big" href="#/ajustes" onclick="closeModal()">Ir a Ajustes</a>`);
   const txt = `📲 Instala la app de la campaña de ${S.cfg.candidato}: ${S.cloud.team ? inviteLink('') : location.origin + location.pathname}\nÁbrela en Chrome${S.cloud.team ? ', toca *Entrar con Google*' : ''} y luego ⋮ › Instalar aplicación.`;
   window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
 }
@@ -667,7 +683,7 @@ function ajustes() {
   h += `<div class="card"><h3>💾 Copia de seguridad</h3><p class="small muted">Guarda una copia de todos los datos de este celular en un archivo.</p>
     <div class="row"><button class="btn sec grow" id="bk">⬇️ Descargar copia</button><label class="btn sec grow">⬆️ Restaurar copia<input type="file" id="rs" accept=".json,application/json" hidden></label></div></div>
     <div class="card"><a class="btn big sec" href="#/ayuda">📲 Cómo instalar la app</a></div>
-    <p class="small muted" style="text-align:center">${esc(c.appNombre)} · versión web 1.4</p>`;
+    <p class="small muted" style="text-align:center">${esc(c.appNombre)} · versión web 1.5</p>`;
   $('#app').innerHTML = h;
 
   $('#fsSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.cfg.fs = Number(b.dataset.v); persist(); applyTheme(); ajustes(); };
