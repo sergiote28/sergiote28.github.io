@@ -1,0 +1,2 @@
+# Publica la carpeta .well-known (autoriza la app Android de Mis Líderes)
+include: [".well-known"]

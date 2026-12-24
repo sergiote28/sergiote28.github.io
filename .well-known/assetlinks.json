@@ -1,0 +1,4 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": { "namespace": "android_app", "package_name": "io.github.sergiote28.mislideres", "sha256_cert_fingerprints": ["80:F0:62:6A:66:12:D9:0F:31:C5:F3:2E:23:2C:06:70:2E:13:02:A5:B0:BB:BA:33:6B:8B:85:80:D4:EF:B0:60"] }
+}]
